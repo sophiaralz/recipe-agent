@@ -1,9 +1,12 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from schemas import UserRequest
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from agent import recipe_graph
-from database import lifespan
+from auth import create_user, find_user, hash_password
+from database import get_db, lifespan
 from models import User
+from schemas import RegisterRequest, UserRequest
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
 
@@ -18,6 +21,24 @@ app.add_middleware(
 @app.get("/")
 def health_check():
     return {"status": "ok", "message" : "Backend server is running!"}
+
+@app.post("/api/auth/register")
+async def register(
+    request: RegisterRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    existing_user = await find_user(db, request.email)
+
+    if existing_user is not None:
+        raise HTTPException(status_code=409, detail="Email already exists")
+
+    user = await create_user(
+        db = db,
+        email = request.email,
+        password_hash = hash_password(request.password)
+    )
+    return {"id": user.id, "email": user.email}
+
 
 @app.post("/api/recipes")
 async def generate_recipes(request: UserRequest):

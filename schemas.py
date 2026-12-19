@@ -29,4 +29,11 @@ class AgentState(TypedDict):
     raw_search_results: str
     final_recipes: List[dict]
 
+class RegisterRequest(BaseModel):
+    email: str = Field(description="User email")
+    password: str = Field(
+        min_length=8,
+        description="User password",
+    )
+
 
