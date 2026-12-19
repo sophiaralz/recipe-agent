@@ -3,10 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent import recipe_graph
-from auth import create_user, find_user, hash_password
+from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
 from models import User
-from schemas import RegisterRequest, UserRequest
+from schemas import LoginRequest, RegisterRequest, UserRequest
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
 
@@ -38,6 +38,24 @@ async def register(
         password_hash = hash_password(request.password)
     )
     return {"id": user.id, "email": user.email}
+
+@app.post("/api/auth/login")
+async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
+    existing_user = await find_user(db, request.email)
+
+    if existing_user is None:
+        raise HTTPException(status_code=409, detail="Invalid email or password")
+
+    if not verify_password(request.password, existing_user.password_hash):
+        raise HTTPException(status_code = 401, detail = "Invalid email or password")
+
+    return {
+        "message": "Login successful",
+        "id": existing_user.id,
+        "email": existing_user.email
+    }
+
+    
 
 
 @app.post("/api/recipes")

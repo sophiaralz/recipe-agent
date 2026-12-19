@@ -7,6 +7,11 @@ class Item(BaseModel):
     quantity: int = Field(description="Quantity of the item")
 
 
+class LoginRequest(BaseModel):
+    email: str = Field(description="User email")
+    password: str = Field(description="User password")
+
+
 class Recipe(BaseModel):
     title: str = Field(description="Title of the recipe")
     source_url: str = Field(description="Link to the web recipe")

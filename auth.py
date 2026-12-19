@@ -22,6 +22,29 @@ def hash_password(password: str) -> str:
         f"${digest.hex()}"
     )
 
+def verify_password(password: str, password_hash: str) -> bool:
+    try:
+        algorithm, iterations_text, salt, stored_digest = (
+            password_hash.split("$", 3)
+        )
+        if algorithm != "pbkdf2_sha256":
+            return False
+
+        calculated_digest = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt.encode("utf-8"),
+            int(iterations_text),
+        ).hex()
+
+        return secrets.compare_digest(
+            calculated_digest,
+            stored_digest
+        )
+    except (TypeError, ValueError):
+        return False
+
+
 
 
 
