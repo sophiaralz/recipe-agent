@@ -44,7 +44,7 @@ def extract_node(state: AgentState):
     1. Extract a valid link or reference URL
     2. Check each required ingredient against the fridge items
     3. Mark 'in_fridge: True' if available or 'in_fridge: False' if missing
-    4. Populate 'missing_ingredients' with only items missing from the fridge
+    4. Populate 'missing_items' with only items missing from the fridge
     """
 
     output = structured_llm.invoke(prompt)

@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from schemas import UserRequest
 from agent import recipe_graph
 from database import lifespan
+from models import User
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
 
