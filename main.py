@@ -2,8 +2,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from schemas import UserRequest
 from agent import recipe_graph
+from database import lifespan
 
-app = FastAPI(title="Recipe Generator")
+app = FastAPI(title="Recipe Generator", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -33,4 +34,6 @@ async def generate_recipes(request: UserRequest):
     
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
 
