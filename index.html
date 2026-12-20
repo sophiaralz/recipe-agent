@@ -44,23 +44,33 @@
 <body>
   <h1>Recipe Finder</h1>
 
-  
+
 
   <section id="auth">
-    <h2> Login </h2>
+    <h2>Register</h2>
 
+    <form id="register-form">
+      <label for="register-email">Email</label>
+      <input id="register-email" type="email" required>
+
+      <label for="register-password">Password</label>
+      <input id="register-password" type="password" minlength="8" required>
+
+      <button type="submit">Register</button>
+    </form>
+
+    <h2>Login</h2>
 
     <form id="login-form">
-        <label for="email"> Email </label>
-        <input id="email" type="email" required>
+      <label for="email">Email</label>
+      <input id="email" type="email" required>
 
-        <label for="password">Password</label>
-        <input id="password" type="password" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" required>
 
-        <button type="submit">Login</button>
-
+      <button type="submit">Login</button>
     </form>
-    </section>
+  </section>
 
     <section id="recipe-section" hidden>
     <form id="recipe-form">
@@ -87,14 +97,48 @@
   <div id="results"></div>
 
   <script>
-    const API_URL = "http://127.0.0.1:8000";
+    const API_URL = "http://127.0.0.1:8001";
 
+    const registerForm = document.querySelector("#register-form");
     const loginForm = document.querySelector("#login-form");
     const recipeForm = document.querySelector("#recipe-form");
     const authSection = document.querySelector("#auth");
     const recipeSection = document.querySelector("#recipe-section");
     const status = document.querySelector("#status");
     const results = document.querySelector("#results");
+
+    registerForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      status.textContent = "Creating account...";
+      results.innerHTML = "";
+
+      try {
+        const response = await fetch(`${API_URL}/api/auth/register`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            email: document.querySelector("#register-email").value,
+            password: document.querySelector("#register-password").value
+          })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || `Request failed: ${response.status}`);
+        }
+
+        const data = await response.json();
+        document.querySelector("#email").value = data.email;
+        document.querySelector("#register-password").value = "";
+        status.textContent = "Registration successful. You can now log in.";
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
 
     loginForm.addEventListener("submit", async (event) => {
       event.preventDefault();
