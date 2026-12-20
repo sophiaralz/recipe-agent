@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
-from models import FridgeItem, User
+from models import FridgeItem, User, RecipeHistory
 from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
@@ -90,12 +90,33 @@ async def generate_recipes(http_request: Request, request: UserRequest, db: Asyn
         }
 
         final_state = await recipe_graph.ainvoke(initial_state)
+
+        history = RecipeHistory(
+            user_id=user_id,
+            prompt=request.prompt,
+            fridge_snapshot=fridge_items,
+            recipes=final_state["final_recipes"]
+        )
+
+        db.add(history)
+        await db.commit() 
         return {"recipes": final_state["final_recipes"]}
 
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/history")
+async def get_history(http_request: Request, db: AsyncSession=Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+
+    result = await db.execute(
+        select(RecipeHistory).where(RecipeHistory.user_id == user_id).order_by(RecipeHistory.created_at.desc())
+    )
+
+    return result.scalars().all()
 
 def get_current_user_id(http_request: Request) -> int:
     user_id = http_request.session.get("user_id")
@@ -104,6 +125,7 @@ def get_current_user_id(http_request: Request) -> int:
         raise HTTPException(status_code=401, detail="Login required")
 
     return user_id
+
 
 @app.get("/api/auth/me")
 async def current_user(http_request: Request):

@@ -62,3 +62,20 @@ class FridgeItem(Base):
     user: Mapped["User"] = relationship(
         back_populates="fridge_items"
     )
+
+class RecipeHistory(Base):
+    __tablename__ = "recipe_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True
+    )
+    prompt: Mapped[str] = mapped_column(String(500))
+    fridge_snapshot: Mapped[list] = mapped_column(JSON)
+    recipes: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        default=datetime.utcnow
+    )
+
+    
