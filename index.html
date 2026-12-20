@@ -90,6 +90,7 @@
       <textarea id="prompt" required>I want a quick dinner</textarea>
       <button type="submit">Find recipes</button>
     </form>
+    <button id="logout-button" type="button">Log out</button>
   </section>
 
   <p id="status"></p>
@@ -100,11 +101,122 @@
 
     const registerForm = document.querySelector("#register-form");
     const loginForm = document.querySelector("#login-form");
+    const fridgeForm = document.querySelector("#fridge-form");
     const recipeForm = document.querySelector("#recipe-form");
+    const logoutButton = document.querySelector("#logout-button");
     const authSection = document.querySelector("#auth");
     const recipeSection = document.querySelector("#recipe-section");
     const status = document.querySelector("#status");
     const results = document.querySelector("#results");
+    const fridgeItemsContainer = document.querySelector("#fridge-items");
+
+    async function loadFridge() {
+      const response = await fetch(`${API_URL}/api/fridge`, {
+        credentials: "include"
+      });
+
+      if (!response.ok) {
+        throw new Error(`Could not load fridge: ${response.status}`);
+      }
+
+      const items = await response.json();
+      fridgeItemsContainer.replaceChildren();
+
+      items.forEach((item) => {
+        const row = document.createElement("div");
+
+        const nameInput = document.createElement("input");
+        nameInput.type = "text";
+        nameInput.value = item.name;
+        nameInput.setAttribute("aria-label", `Name of ${item.name}`);
+
+        const quantityInput = document.createElement("input");
+        quantityInput.type = "number";
+        quantityInput.min = "1";
+        quantityInput.value = item.quantity;
+        quantityInput.setAttribute("aria-label", `Quantity of ${item.name}`);
+
+        const updateButton = document.createElement("button");
+        updateButton.type = "button";
+        updateButton.textContent = "Update";
+        updateButton.addEventListener("click", async () => {
+          try {
+            const response = await fetch(`${API_URL}/api/fridge/${item.id}`, {
+              method: "PATCH",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: nameInput.value.trim(),
+                quantity: Number(quantityInput.value)
+              })
+            });
+
+            if (!response.ok) {
+              const errorData = await response.json();
+              throw new Error(errorData.detail || `Update failed: ${response.status}`);
+            }
+
+            status.textContent = "Fridge item updated.";
+            await loadFridge();
+          } catch (error) {
+            status.textContent = error.message;
+          }
+        });
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.textContent = "Remove";
+        deleteButton.addEventListener("click", async () => {
+          try {
+            const response = await fetch(`${API_URL}/api/fridge/${item.id}`, {
+              method: "DELETE",
+              credentials: "include"
+            });
+
+            if (!response.ok) {
+              const errorData = await response.json();
+              throw new Error(errorData.detail || `Delete failed: ${response.status}`);
+            }
+
+            status.textContent = "Fridge item removed.";
+            await loadFridge();
+          } catch (error) {
+            status.textContent = error.message;
+          }
+        });
+
+        row.append(nameInput, quantityInput, updateButton, deleteButton);
+        fridgeItemsContainer.appendChild(row);
+      });
+    }
+
+    fridgeForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      try {
+        const response = await fetch(`${API_URL}/api/fridge`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: document.querySelector("#item-name").value.trim(),
+            quantity: Number(document.querySelector("#item-quantity").value)
+          })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || `Add failed: ${response.status}`);
+        }
+
+        fridgeForm.reset();
+        document.querySelector("#item-quantity").value = "1";
+        status.textContent = "Fridge item added.";
+        await loadFridge();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
 
     registerForm.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -167,6 +279,30 @@
         status.textContent = `Logged in as ${data.email}`;
         authSection.hidden = true;
         recipeSection.hidden = false;
+        await loadFridge();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+
+    logoutButton.addEventListener("click", async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/auth/logout`, {
+          method: "POST",
+          credentials: "include"
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || `Logout failed: ${response.status}`);
+        }
+
+        recipeSection.hidden = true;
+        authSection.hidden = false;
+        fridgeItemsContainer.replaceChildren();
+        results.replaceChildren();
+        document.querySelector("#password").value = "";
+        status.textContent = "Logged out.";
       } catch (error) {
         status.textContent = error.message;
       }
