@@ -42,3 +42,17 @@ class RegisterRequest(BaseModel):
     )
 
 
+class FridgeItemCreate(BaseModel):
+    name: str = Field(min_length=1)
+    quantity: int = Field(default=1, ge=1)
+
+class FridgeItemUpdate(BaseModel):
+    name: str | None = None
+    quantity: int | None = Field(default=None, ge=1)
+
+class FridgeItemResponse(BaseModel):
+    id: int
+    name: str
+    quantity: int
+
+
