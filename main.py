@@ -114,6 +114,54 @@ async def get_fridge(http_request: Request, db: AsyncSession = Depends(get_db)):
 
     return result.scalars().all()
     
+@app.post("/api/fridge", response_model=FridgeItemResponse, status_code=201)
+async def add_fridge_item(
+    request: FridgeItemCreate,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db)
+):
+    user_id = get_current_user_id(http_request)
+
+    item = FridgeItem(user_id=user_id, name=request.name.strip(), quantity=request.quantity)
+    db.add(item)
+    await db.commit()
+    await db.refresh(item)
+    return item
+
+@app.patch("/api/fridge/{item_id}", response_model=FridgeItemResponse)
+async def update_fridge_item(
+    item_id: int,
+    request: FridgeItemUpdate,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db)
+):
+    user_id = get_current_user_id(http_request)
+
+    result = await db.execute(
+        select(FridgeItem).where(FridgeItem.id == item_id, FridgeItem.user_id == user_id)
+    )
+    item = result.scalar_one_or_none()
+
+    if item is None:
+        raise HTTPException(status_code=404, detail="Fridge item not found")
+
+    updates = request.model_dump(exclude_unset=True)
+
+    if "name" in updates:
+        name = updates["name"]
+        if name is not None:
+            name = name.strip()
+            if not name:
+                raise HTTPException(status_code=422, detail="Name cannot be empty")
+            item.name = name
+
+    if "quantity" in updates:
+        item.quantity = updates["quantity"]
+
+    await db.commit()
+    await db.refresh(item)
+    return item
+
 
 
 
