@@ -73,10 +73,16 @@ async def login(http_request: Request, request: LoginRequest, db: AsyncSession =
 
 
 @app.post("/api/recipes")
-async def generate_recipes(request: UserRequest):
+async def generate_recipes(http_request: Request, request: UserRequest, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+
     try:
+        result = await db.execute(select(FridgeItem).where(FridgeItem.user_id == user_id))
+
+        fridge_items = [item.name for item in result.scalars().all()]
+
         initial_state = {
-            "fridge_items": request.fridge_items,
+            "fridge_items": fridge_items,
             "user_prompt": request.prompt,
             "search_query": "",
             "raw_search_results": "",
@@ -85,7 +91,9 @@ async def generate_recipes(request: UserRequest):
 
         final_state = await recipe_graph.ainvoke(initial_state)
         return {"recipes": final_state["final_recipes"]}
-    
+
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

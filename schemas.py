@@ -24,7 +24,6 @@ class RecipeListResponse(BaseModel):
     recipes: List[Recipe]
 
 class UserRequest(BaseModel):
-    fridge_items: List[str]
     prompt: str
 
 class AgentState(TypedDict):
