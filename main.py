@@ -163,7 +163,22 @@ async def update_fridge_item(
     return item
 
 
+@app.delete("/api/fridge/{item_id}")
+async def delete_fridge_item(item_id: int, http_request: Request, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+    result = await db.execute(select(FridgeItem).where(FridgeItem.id == item_id, FridgeItem.user_id == user_id))
+    item = result.scalar_one_or_none()
 
+    if item is None:
+        raise HTTPException(status_code=404, detail="Fridge item not found")
 
+    await db.delete(item)
+    await db.commit()
+    return {"detail": "Fridge item deleted"}
+
+@app.post("/api/auth/logout")
+async def logout(http_request: Request):
+    http_request.session.clear()
+    return {"detail": "Logged out"}
 
 
