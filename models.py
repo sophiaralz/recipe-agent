@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from database import Base
 
 class User(Base):
@@ -29,4 +30,35 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         default=datetime.utcnow,
         nullable=False,
+    )
+
+    fridge_items: Mapped[list["FridgeItem"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan"
+    )
+
+
+class FridgeItem(Base):
+    __tablename__ = "fridge_items"
+    id: Mapped[int] = mapped_column(primary_key = True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False
+    )
+
+    quantity: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1
+    )
+
+    user: Mapped["User"] = relationship(
+        back_populates="fridge_items"
     )
