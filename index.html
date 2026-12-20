@@ -97,7 +97,7 @@
   <div id="results"></div>
 
   <script>
-    const API_URL = "http://127.0.0.1:8000";
+    const API_URL = "http://127.0.0.1:8001";
 
     const registerForm = document.querySelector("#register-form");
     const loginForm = document.querySelector("#login-form");
@@ -160,7 +160,8 @@
         });
 
         if (!response.ok) {
-          throw new Error(`Request failed: ${response.status}`);
+          const errorData = await response.json();
+          throw new Error(errorData.detail || `Request failed: ${response.status}`);
         }
 
         const data = await response.json();

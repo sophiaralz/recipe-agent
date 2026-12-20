@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
-from models import User
+from models import FridgeItem, User
 from schemas import LoginRequest, RegisterRequest, UserRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
