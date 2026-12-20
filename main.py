@@ -72,9 +72,6 @@ async def login(http_request: Request, request: LoginRequest, db: AsyncSession =
     }
 
 
-    
-
-
 @app.post("/api/recipes")
 async def generate_recipes(request: UserRequest):
     try:
@@ -91,6 +88,23 @@ async def generate_recipes(request: UserRequest):
     
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+def get_current_user_id(http_request: Request) -> int:
+    user_id = http_request.session.get("user_id")
+
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Login required")
+
+    return user_id
+
+@app.get("/api/auth/me")
+async def current_user(http_request: Request):
+    user_id = get_current_user_id(http_request)
+
+    return {
+        "id": user_id,
+        "email": http_request.session.get("email")
+    }
 
 
 
