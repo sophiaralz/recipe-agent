@@ -44,115 +44,170 @@
 <body>
   <h1>Recipe Finder</h1>
 
-  <form id="recipe-form">
-    <label for="fridge-items">
-      Fridge items, separated by commas
-    </label>
-    <input
-      id="fridge-items"
-      value="chicken, rice, tomatoes"
-      required
-    >
+  
 
-    <label for="prompt">
-      What do you feel like cooking?
-    </label>
-    <textarea
-      id="prompt"
-      required
-    >I want a quick dinner</textarea>
+  <section id="auth">
+    <h2> Login </h2>
 
-    <button type="submit">Find recipes</button>
-  </form>
+
+    <form id="login-form">
+        <label for="email"> Email </label>
+        <input id="email" type="email" required>
+
+        <label for="password">Password</label>
+        <input id="password" type="password" required>
+
+        <button type="submit">Login</button>
+
+    </form>
+    </section>
+
+    <section id="recipe-section" hidden>
+    <form id="recipe-form">
+      <label for="fridge-items">
+        Fridge items, separated by commas
+      </label>
+
+      <input
+        id="fridge-items"
+        value="chicken, rice, tomatoes"
+        required
+      >
+
+      <label for="prompt">
+        What do you feel like cooking?
+      </label>
+
+      <textarea id="prompt" required>I want a quick dinner</textarea>
+      <button type="submit">Find recipes</button>
+    </form>
+  </section>
 
   <p id="status"></p>
   <div id="results"></div>
 
   <script>
-  const form = document.querySelector("#recipe-form");
-  const status = document.querySelector("#status");
-  const results = document.querySelector("#results");
+    const API_URL = "http://127.0.0.1:8000";
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+    const loginForm = document.querySelector("#login-form");
+    const recipeForm = document.querySelector("#recipe-form");
+    const authSection = document.querySelector("#auth");
+    const recipeSection = document.querySelector("#recipe-section");
+    const status = document.querySelector("#status");
+    const results = document.querySelector("#results");
 
-    const fridgeItems = document
-      .querySelector("#fridge-items")
-      .value
-      .split(",")
-      .map(item => item.trim())
-      .filter(Boolean);
+    loginForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
 
-    status.textContent = "Searching...";
-    results.innerHTML = "";
+      status.textContent = "Logging in...";
+      results.innerHTML = "";
 
-    try {
-      const response = await fetch("http://127.0.0.1:8000/api/recipes", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          fridge_items: fridgeItems,
-          prompt: document.querySelector("#prompt").value
-        })
-      });
+      try {
+        const response = await fetch(`${API_URL}/api/auth/login`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            email: document.querySelector("#email").value,
+            password: document.querySelector("#password").value
+          })
+        });
 
-      if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`);
+        if (!response.ok) {
+          throw new Error(`Request failed: ${response.status}`);
+        }
+
+        const data = await response.json();
+        status.textContent = `Logged in as ${data.email}`;
+        authSection.hidden = true;
+        recipeSection.hidden = false;
+      } catch (error) {
+        status.textContent = error.message;
       }
+    });
 
-      const data = await response.json();
-      status.textContent =
-        data.recipes.length > 0
+    recipeForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const fridgeItems = document
+        .querySelector("#fridge-items")
+        .value
+        .split(",")
+        .map(item => item.trim())
+        .filter(Boolean);
+
+      status.textContent = "Searching...";
+      results.innerHTML = "";
+
+      try {
+        const response = await fetch(`${API_URL}/api/recipes`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            fridge_items: fridgeItems,
+            prompt: document.querySelector("#prompt").value
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`Request failed: ${response.status}`);
+        }
+
+        const data = await response.json();
+        status.textContent = data.recipes.length > 0
           ? `${data.recipes.length} recipe(s) found`
           : "No recipes found";
 
-      data.recipes.forEach((recipe) => {
-        const article = document.createElement("article");
+        data.recipes.forEach((recipe) => {
+          const article = document.createElement("article");
 
-        const heading = document.createElement("h2");
-        heading.textContent = recipe.title;
+          const heading = document.createElement("h2");
+          heading.textContent = recipe.title;
 
-        const time = document.createElement("p");
-        time.textContent = `Preparation time: ${recipe.prep_time}`;
+          const time = document.createElement("p");
+          time.textContent = `Preparation time: ${recipe.prep_time}`;
 
-        const missing = document.createElement("p");
-        missing.className = "missing";
-        missing.textContent =
-          recipe.missing_items.length > 0
+          const missing = document.createElement("p");
+          missing.className = "missing";
+          missing.textContent = recipe.missing_items.length > 0
             ? `Missing: ${recipe.missing_items.join(", ")}`
             : "You have all required ingredients";
 
-        const link = document.createElement("a");
-        link.href = recipe.source_url;
-        link.target = "_blank";
-        link.textContent = "View recipe";
+          const link = document.createElement("a");
+          link.href = recipe.source_url;
+          link.target = "_blank";
+          link.textContent = "View recipe";
 
-        const instructionsHeading = document.createElement("h3");
-        instructionsHeading.textContent = "Instructions";
+          const instructionsHeading = document.createElement("h3");
+          instructionsHeading.textContent = "Instructions";
 
-        const instructions = document.createElement("ol");
-        recipe.instructions.forEach((instruction) => {
-          const listItem = document.createElement("li");
-          listItem.textContent = instruction;
-          instructions.appendChild(listItem);
+          const instructions = document.createElement("ol");
+          recipe.instructions.forEach((instruction) => {
+            const item = document.createElement("li");
+            item.textContent = instruction;
+            instructions.appendChild(item);
+          });
+
+          article.append(
+            heading,
+            time,
+            missing,
+            link,
+            instructionsHeading,
+            instructions
+          );
+
+          results.appendChild(article);
         });
-
-        article.append(
-          heading,
-          time,
-          missing,
-          link,
-          instructionsHeading,
-          instructions
-        );
-        results.appendChild(article);
-      });
-    } catch (error) {
-      status.textContent = error.message;
-    }
-  });
-</script>
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+  </script>
 </body>
 </html>

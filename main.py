@@ -1,4 +1,4 @@
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,6 +7,10 @@ from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
 from models import User
 from schemas import LoginRequest, RegisterRequest, UserRequest
+import os
+from starlette.middleware.sessions import SessionMiddleware
+from dotenv import load_dotenv
+load_dotenv()
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
 
@@ -16,6 +20,15 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.environ["SESSION_SECRET"],
+    session_cookie="recipe_session",
+    max_age = 60 * 60 * 24 * 7,
+    same_site="lax",
+    https_only=False
 )
 
 @app.get("/")
@@ -40,20 +53,24 @@ async def register(
     return {"id": user.id, "email": user.email}
 
 @app.post("/api/auth/login")
-async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(http_request: Request, request: LoginRequest, db: AsyncSession = Depends(get_db)):
     existing_user = await find_user(db, request.email)
 
     if existing_user is None:
-        raise HTTPException(status_code=409, detail="Invalid email or password")
+        raise HTTPException(status_code=401, detail="Invalid email or password")
 
     if not verify_password(request.password, existing_user.password_hash):
         raise HTTPException(status_code = 401, detail = "Invalid email or password")
+
+    http_request.session["user_id"] = existing_user.id
+    http_request.session["email"] = existing_user.email
 
     return {
         "message": "Login successful",
         "id": existing_user.id,
         "email": existing_user.email
     }
+
 
     
 
