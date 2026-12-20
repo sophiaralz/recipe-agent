@@ -73,17 +73,16 @@
   </section>
 
     <section id="recipe-section" hidden>
+      <section id="fridge-section">
+        <h2> My Fridge </h2>
+        <form id="fridge-form">
+          <input id="item-name" placeholder="Item name" required>
+          <input id="item-quantity" type="number" value="1" min="1" required>
+          <button type="submit">Add item</button>
+        </form>
+        <div id="fridge-items"></div>
+      </section>
     <form id="recipe-form">
-      <label for="fridge-items">
-        Fridge items, separated by commas
-      </label>
-
-      <input
-        id="fridge-items"
-        value="chicken, rice, tomatoes"
-        required
-      >
-
       <label for="prompt">
         What do you feel like cooking?
       </label>
@@ -176,13 +175,6 @@
     recipeForm.addEventListener("submit", async (event) => {
       event.preventDefault();
 
-      const fridgeItems = document
-        .querySelector("#fridge-items")
-        .value
-        .split(",")
-        .map(item => item.trim())
-        .filter(Boolean);
-
       status.textContent = "Searching...";
       results.innerHTML = "";
 
@@ -194,7 +186,6 @@
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
-            fridge_items: fridgeItems,
             prompt: document.querySelector("#prompt").value
           })
         });
