@@ -1,12 +1,12 @@
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
 from models import FridgeItem, User
-from schemas import LoginRequest, RegisterRequest, UserRequest
+from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
@@ -105,6 +105,17 @@ async def current_user(http_request: Request):
         "id": user_id,
         "email": http_request.session.get("email")
     }
+
+@app.get("/api/fridge", response_model=list[FridgeItemResponse])
+async def get_fridge(http_request: Request, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+
+    result = await db.execute(select(FridgeItem).where(FridgeItem.user_id == user_id).order_by(FridgeItem.id))
+
+    return result.scalars().all()
+    
+
+
 
 
 
