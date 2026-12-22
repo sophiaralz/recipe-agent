@@ -10,6 +10,7 @@ from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, Logi
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
+from tools import get_kroger_token
 load_dotenv()
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
@@ -30,6 +31,11 @@ app.add_middleware(
     same_site="lax",
     https_only=False
 )
+
+@app.get("/api/kroger/test")
+async def test_kroger():
+    token = await get_kroger_token()
+    return {"authenticated": bool(token)}
 
 @app.get("/")
 def health_check():
