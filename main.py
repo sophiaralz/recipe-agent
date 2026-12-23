@@ -6,11 +6,11 @@ from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
 from models import FridgeItem, User, RecipeHistory
-from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest
+from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest, ProductSearchRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
-from tools import get_kroger_token, geocode_location, find_kroger_locations
+from tools import get_kroger_token, geocode_location, find_kroger_locations, find_kroger_products
 load_dotenv()
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
@@ -249,4 +249,25 @@ async def location_lookup(request: LocationRequest):
 
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+
+@app.post("/api/products/search")
+async def find_products(request: ProductSearchRequest):
+    try:
+        products = await find_kroger_products(
+            location_id=request.location_id,
+            ingredient=request.ingredient
+        )
+        return {
+            "ingredient": request.ingredient,
+            "location_id": request.location_id,
+            "products": products
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="could not search Kroger products") from exc
 

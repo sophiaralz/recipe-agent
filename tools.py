@@ -94,3 +94,21 @@ async def find_kroger_locations(latitude: float, longitude: float) -> list[dict]
         response.raise_for_status()
         payload = response.json()
         return payload.get("data", [])
+
+async def find_kroger_products(location_id: str, ingredient: str) -> list[dict]:
+    token = await get_kroger_token()
+    base_url = os.environ["KROGER_API_BASE_URL"].rstrip("/")
+
+    async with httpx.AsyncClient(timeout=15) as client:
+        response = await client.get(
+            f"{base_url}/products",
+            headers={"Authorization": f"Bearer {token}"},
+            params={
+                "filter.locationId": location_id,
+                "filter.term": ingredient,
+                "filter.limit": 10
+            }
+        )
+
+    response.raise_for_status()
+    return response.json().get("data", [])

@@ -60,4 +60,12 @@ class LocationRequest(BaseModel):
     product: str
 
 
+class ProductSearchRequest(BaseModel):
+    ingredient: str = Field(min_length=1)
+    location_id: str = Field(min_length=1)
+
+    
+
+
+
 
