@@ -83,11 +83,11 @@
         <div id="fridge-items"></div>
       </section>
     <form id="recipe-form">
-      <label for="prompt">
-        What do you feel like cooking?
-      </label>
+      <label for="prompt"> What do you feel like cooking? </label>
 
       <textarea id="prompt" required>I want a quick dinner</textarea>
+
+
       <button type="submit">Find recipes</button>
     </form>
     <button id="logout-button" type="button">Log out</button>
@@ -349,6 +349,22 @@
           missing.textContent = recipe.missing_items.length > 0
             ? `Missing: ${recipe.missing_items.join(", ")}`
             : "You have all required ingredients";
+
+          if (recipe.missing_items.length > 0) {
+            const shoppingButton = document.createElement("button");
+            shoppingButton.type = "button";
+            shoppingButton.textContent = "Shop for missing items";
+
+            shoppingButton.addEventListener("click", () => {
+              const params = new URLSearchParams({
+                items: recipe.missing_items.join(",")
+              });
+
+              window.location.href = `/stores.html?${params.toString()}`;
+            });
+
+            missing.appendChild(shoppingButton);
+          }
 
           const link = document.createElement("a");
           link.href = recipe.source_url;

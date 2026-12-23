@@ -55,14 +55,15 @@ class FridgeItemResponse(BaseModel):
     quantity: int
 
 class LocationRequest(BaseModel):
-    city: str
-    state: str
-    product: str
+    city: str = Field(min_length=1)
+    state: str = Field(min_length=2, max_length=2)
 
 
 class ProductSearchRequest(BaseModel):
     ingredient: str = Field(min_length=1)
     location_id: str = Field(min_length=1)
+
+
 
     
 

@@ -50,7 +50,6 @@ def extract_node(state: AgentState):
     output = structured_llm.invoke(prompt)
     return {"final_recipes": [r.dict() for r in output.recipes]}
 
-
 # build graph
 
 builder = StateGraph(AgentState)

@@ -52,27 +52,6 @@ async def geocode_location(city: str, state: str) -> tuple[float, float]:
 
     return float(results[0]["lat"]), float(results[0]["lon"])
 
-async def find_kroger_locations(latitude: float, longitude: float) -> list[dict]:
-    token = await get_kroger_token()
-    base_url = os.environ["KROGER_API_BASE_URL"].rstrip("/")
-
-    async with httpx.AsyncClient(timeout=15) as client:
-        response = await client.get(
-            f"{base_url}/locations",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/json"
-            },
-            params = {
-                "filter.lat.near": latitude,
-                "filter.lon.near": longitude,
-                "filter.radiusInMiles": 10,
-                "filter.limit": 10
-            }
-        )
-
-    response.raise_for_status()
-    return response.json().get("data", [])
 
 async def find_kroger_locations(latitude: float, longitude: float) -> list[dict]:
     token = await get_kroger_token()

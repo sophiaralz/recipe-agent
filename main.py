@@ -213,32 +213,10 @@ async def logout(http_request: Request):
     return {"detail": "Logged out"}
 
 
-
-from tools import geocode_location
-
-@app.post("/api/location")
-async def location_lookup(request: LocationRequest):
-    try:
-        latitude, longitude = await geocode_location(
-            request.city,
-            request.state
-        )
-
-        locations = await find_kroger_locations(latitude, longitude)
-        return {
-            "latitude": latitude,
-            "longitude": longitude,
-            "locations": locations
-        }
-
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
 @app.post("/api/location")
 async def location_lookup(request: LocationRequest):
     try:
         latitude, longitude = await geocode_location(request.city, request.state)
-
         locations = await find_kroger_locations(latitude, longitude)
 
         return {

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Missing Ingredient Stores</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: sans-serif;
+    }
+
+    body {
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 0 20px;
+      color: #1f2933;
+    }
+
+    a {
+      color: #14532d;
+    }
+
+    button {
+      margin: 12px 0;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+
+    #store-details,
+    #results {
+      margin-top: 20px;
+    }
+
+    article {
+      border: 1px solid #d6d9dc;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .product {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .product img {
+      width: 96px;
+      height: 96px;
+      object-fit: contain;
+    }
+
+    .in-stock {
+      color: #166534;
+      font-weight: bold;
+    }
+
+    .unconfirmed {
+      color: #854d0e;
+      font-weight: bold;
+    }
+
+    @media (max-width: 600px) {
+      .product {
+        grid-template-columns: 72px 1fr;
+      }
+
+      .product img {
+        width: 72px;
+        height: 72px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <button type="button" id="back-button">Back to recipes</button>
+  <h1>Nearby Stores</h1>
+
+  <form id="location-form">
+    <label for="city">City</label>
+    <input id="city" autocomplete="address-level2" placeholder="Irvine" required>
+
+    <label for="state">State</label>
+    <input id="state" autocomplete="address-level1" placeholder="CA" minlength="2" maxlength="2" required>
+
+    <button type="submit">Find nearby stores</button>
+  </form>
+
+  <p id="status">Enter a city and state to compare nearby stores.</p>
+  <div id="results"></div>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8001";
+    const params = new URLSearchParams(window.location.search);
+
+    const ingredients = (params.get("items") || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const status = document.querySelector("#status");
+    const results = document.querySelector("#results");
+    const locationForm = document.querySelector("#location-form");
+
+    document.querySelector("#back-button").addEventListener("click", () => {
+      window.location.href = "/index.html";
+    });
+
+    function getAddress(location) {
+      const address = location.address || {};
+      return [
+        address.addressLine1,
+        address.city,
+        address.state,
+        address.zipCode
+      ].filter(Boolean).join(", ");
+    }
+
+    async function loadIngredient(locationId, ingredient) {
+      const response = await fetch(`${API_URL}/api/products/search`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ingredient,
+          location_id: locationId
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `Search failed: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return data.products;
+    }
+
+    function createStoreCard(store, ingredientResults) {
+      const card = document.createElement("article");
+
+      const heading = document.createElement("h2");
+      heading.textContent = store.name || "Kroger store";
+
+      const address = document.createElement("p");
+      address.textContent = getAddress(store);
+
+      card.append(heading, address);
+
+      let availableCount = 0;
+
+      ingredientResults.forEach(({ ingredient, products, error }) => {
+        const row = document.createElement("div");
+
+        const name = document.createElement("strong");
+        name.textContent = `${ingredient}: `;
+        row.appendChild(name);
+
+        if (error) {
+          const unavailable = document.createElement("span");
+          unavailable.className = "unconfirmed";
+          unavailable.textContent = "Search failed";
+          row.appendChild(unavailable);
+        } else if (products.length === 0) {
+          const unavailable = document.createElement("span");
+          unavailable.className = "unconfirmed";
+          unavailable.textContent = "In-stock item not found";
+          row.appendChild(unavailable);
+        } else {
+          availableCount += 1;
+          const product = products[0];
+          const available = document.createElement("span");
+          available.className = "in-stock";
+          available.textContent = `In stock - $${product.price.toFixed(2)} - ${product.name}`;
+          row.appendChild(available);
+
+          if (product.buy_url) {
+            row.appendChild(document.createTextNode(" "));
+            const buyLink = document.createElement("a");
+            buyLink.href = product.buy_url;
+            buyLink.target = "_blank";
+            buyLink.rel = "noopener noreferrer";
+            buyLink.textContent = "Buy";
+            row.appendChild(buyLink);
+          }
+        }
+
+        card.appendChild(row);
+      });
+
+      const summary = document.createElement("p");
+      summary.className = availableCount === ingredients.length
+        ? "in-stock"
+        : "unconfirmed";
+      summary.textContent = `${availableCount} of ${ingredients.length} missing items found in stock`;
+      card.appendChild(summary);
+
+      card.dataset.availableCount = String(availableCount);
+      return card;
+    }
+
+    locationForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      if (ingredients.length === 0) {
+        status.textContent = "No missing ingredients were provided.";
+        return;
+      }
+
+      const city = document.querySelector("#city").value.trim();
+      const state = document.querySelector("#state").value.trim().toUpperCase();
+
+      if (!city || !state) {
+        status.textContent = "Enter a city and state.";
+        return;
+      }
+
+      status.textContent = "Finding nearby stores...";
+      results.replaceChildren();
+
+      try {
+        const locationResponse = await fetch(`${API_URL}/api/location`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ city, state })
+        });
+
+        if (!locationResponse.ok) {
+          const errorData = await locationResponse.json();
+          throw new Error(errorData.detail || `Location lookup failed: ${locationResponse.status}`);
+        }
+
+        const locationData = await locationResponse.json();
+        const stores = locationData.locations || [];
+
+        if (stores.length === 0) {
+          status.textContent = "No nearby stores found.";
+          return;
+        }
+
+        const storeCards = await Promise.all(stores.map(async (store) => {
+          const ingredientResults = await Promise.all(ingredients.map(async (ingredient) => {
+            try {
+              return {
+                ingredient,
+                products: await loadIngredient(store.locationId, ingredient)
+              };
+            } catch (error) {
+              return {
+                ingredient,
+                products: [],
+                error: error.message
+              };
+            }
+          }));
+
+          return createStoreCard(store, ingredientResults);
+        }));
+
+        storeCards.sort((left, right) => {
+          return Number(right.dataset.availableCount) - Number(left.dataset.availableCount);
+        });
+
+        results.replaceChildren(...storeCards);
+        status.textContent = `Checked ${stores.length} nearby store(s) for ${ingredients.length} missing item(s).`;
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>
