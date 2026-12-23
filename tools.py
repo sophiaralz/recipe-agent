@@ -102,7 +102,7 @@ async def find_kroger_products(location_id: str, ingredient: str) -> list[dict]:
     async with httpx.AsyncClient(timeout=15) as client:
         response = await client.get(
             f"{base_url}/products",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             params={
                 "filter.locationId": location_id,
                 "filter.term": ingredient,
@@ -111,4 +111,52 @@ async def find_kroger_products(location_id: str, ingredient: str) -> list[dict]:
         )
 
     response.raise_for_status()
-    return response.json().get("data", [])
+    products = response.json().get("data", [])
+
+    return [normalized for product in products if (normalized := normalize_kroger_product(product)) is not None]
+
+
+def normalize_kroger_product(product: dict) -> dict | None:
+    # treats LOW, HIGH, or MODERATE as in stock. Only returns products with no inventory field or explicitly unavailable status as out of stock
+    items = product.get("items", [])
+    if not items:
+        return None
+
+    item = items[0]
+    stock_level = item.get("inventory", {}).get("stockLevel")
+
+
+    if stock_level not in {"LOW", "MODERATE", "HIGH"}:
+        return None
+
+    price = item.get("price", {}).get("regular")
+
+    if price is None:
+        return None
+
+    product_page_uri = product.get("productPageURI")
+
+    buy_url = (
+        f"https://www.kroger.com{product_page_uri}"
+        if product_page_uri
+        else None
+    )
+
+    image_url = None
+
+    for image in product.get("images", []):
+        if image.get("perspective") == "front":
+            sizes = image.get("sizes", [])
+            image_url = next((size["url"] for size in sizes if "url" in size), None)
+            break
+
+    return {
+        "name": product.get("description"),
+        "price": price,
+        "size": item.get("size"),
+        "availability": "in_stock",
+        "stock_level": stock_level,
+        "product_id": product.get("productId"),
+        "buy_url": buy_url,
+        "image_url": image_url
+    }
