@@ -6,11 +6,11 @@ from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
 from models import FridgeItem, User, RecipeHistory
-from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest
+from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
-from tools import get_kroger_token
+from tools import get_kroger_token, geocode_location, find_kroger_locations
 load_dotenv()
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
@@ -31,11 +31,6 @@ app.add_middleware(
     same_site="lax",
     https_only=False
 )
-
-@app.get("/api/kroger/test")
-async def test_kroger():
-    token = await get_kroger_token()
-    return {"authenticated": bool(token)}
 
 @app.get("/")
 def health_check():
@@ -217,4 +212,41 @@ async def logout(http_request: Request):
     http_request.session.clear()
     return {"detail": "Logged out"}
 
+
+
+from tools import geocode_location
+
+@app.post("/api/location")
+async def location_lookup(request: LocationRequest):
+    try:
+        latitude, longitude = await geocode_location(
+            request.city,
+            request.state
+        )
+
+        locations = await find_kroger_locations(latitude, longitude)
+        return {
+            "latitude": latitude,
+            "longitude": longitude,
+            "locations": locations
+        }
+
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+@app.post("/api/location")
+async def location_lookup(request: LocationRequest):
+    try:
+        latitude, longitude = await geocode_location(request.city, request.state)
+
+        locations = await find_kroger_locations(latitude, longitude)
+
+        return {
+            "latitude": latitude,
+            "longitude": longitude,
+            "locations": locations
+        }
+
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 

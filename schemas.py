@@ -54,9 +54,10 @@ class FridgeItemResponse(BaseModel):
     name: str
     quantity: int
 
-class LocationSearchRequest(BaseModel):
+class LocationRequest(BaseModel):
     city: str
     state: str
     product: str
+
 
 
