@@ -44,15 +44,19 @@ class RegisterRequest(BaseModel):
 class FridgeItemCreate(BaseModel):
     name: str = Field(min_length=1)
     quantity: int = Field(default=1, ge=1)
+    is_shared: bool = False
+
 
 class FridgeItemUpdate(BaseModel):
     name: str | None = None
     quantity: int | None = Field(default=None, ge=1)
+    is_shared: bool | None = None
 
 class FridgeItemResponse(BaseModel):
     id: int
     name: str
     quantity: int
+    is_shared: bool
 
 class LocationRequest(BaseModel):
     city: str = Field(min_length=1)

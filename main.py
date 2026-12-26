@@ -153,7 +153,7 @@ async def add_fridge_item(
 ):
     user_id = get_current_user_id(http_request)
 
-    item = FridgeItem(user_id=user_id, name=request.name.strip(), quantity=request.quantity)
+    item = FridgeItem(user_id=user_id, name=request.name.strip(), quantity=request.quantity, is_shared=request.is_shared)
     db.add(item)
     await db.commit()
     await db.refresh(item)
@@ -188,6 +188,14 @@ async def update_fridge_item(
 
     if "quantity" in updates:
         item.quantity = updates["quantity"]
+
+    if "is_shared" in updates:
+        if updates["is_shared"] is None:
+            raise HTTPException(
+                status_code=422,
+                detail="is_shared cannot be null"
+            )
+        item.is_shared = updates["is_shared"]
 
     await db.commit()
     await db.refresh(item)

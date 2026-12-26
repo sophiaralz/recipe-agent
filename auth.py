@@ -44,11 +44,6 @@ def verify_password(password: str, password_hash: str) -> bool:
     except (TypeError, ValueError):
         return False
 
-
-
-
-
-
 async def find_user(db: AsyncSession, email: str):
     result = await db.execute(
         select(User).where(User.email == email)

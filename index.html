@@ -78,6 +78,12 @@
         <form id="fridge-form">
           <input id="item-name" placeholder="Item name" required>
           <input id="item-quantity" type="number" value="1" min="1" required>
+
+          <label>
+            <input id="item-shared" type="checkbox" style="width: auto; display: inline">
+            Share with household
+          </label>
+
           <button type="submit">Add item</button>
         </form>
         <div id="fridge-items"></div>
@@ -136,6 +142,11 @@
         quantityInput.value = item.quantity;
         quantityInput.setAttribute("aria-label", `Quantity of ${item.name}`);
 
+        const sharedCheckbox = document.createElement("input");
+        sharedCheckbox.type = "checkbox";
+        sharedCheckbox.checked = item.is_shared;
+        sharedCheckbox.setAttribute("aria-label", `Share ${item.name} with household`);
+
         const updateButton = document.createElement("button");
         updateButton.type = "button";
         updateButton.textContent = "Update";
@@ -147,7 +158,8 @@
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 name: nameInput.value.trim(),
-                quantity: Number(quantityInput.value)
+                quantity: Number(quantityInput.value),
+                is_shared: sharedCheckbox.checked
               })
             });
 
@@ -185,7 +197,7 @@
           }
         });
 
-        row.append(nameInput, quantityInput, updateButton, deleteButton);
+        row.append(nameInput, quantityInput, sharedCheckbox, updateButton, deleteButton);
         fridgeItemsContainer.appendChild(row);
       });
     }
@@ -200,7 +212,8 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: document.querySelector("#item-name").value.trim(),
-            quantity: Number(document.querySelector("#item-quantity").value)
+            quantity: Number(document.querySelector("#item-quantity").value),
+            is_shared: document.querySelector("#item-shared").checked
           })
         });
 
