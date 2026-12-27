@@ -1,12 +1,12 @@
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
-from models import FridgeItem, HouseholdInvite, User, RecipeHistory
-from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest, ProductSearchRequest
+from models import FridgeItem, HouseholdInvite, User, RecipeHistory, Household
+from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest, ProductSearchRequest, HouseholdJoinRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
@@ -311,5 +311,45 @@ async def create_household_invite(http_request: Request, db: AsyncSession = Depe
         "code": code,
         "expires_at": invite.expires_at
     }
+
+@app.post("/api/households/join")
+async def join_household(request: HouseholdJoinRequest, http_request: Request, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="user has no household")
+
+    token_hash = hashlib.sha256(request.code.strip().encode("utf-8")).hexdigest()
+
+    result = await db.execute(select(HouseholdInvite).where(HouseholdInvite.token_hash == token_hash))
+    invite = result.scalar_one_or_none()
+
+    if invite is None:
+        raise HTTPException(status_code=404, detail="invite code is invalid")
+
+    if invite.household_id == user.household_id:
+        raise HTTPException(status_code=409, detail="you are already in this household")
+
+    now = datetime.utcnow()
+
+    # claim the invite only if it has not expired or already been used
+    result = await db.execute(
+        update(HouseholdInvite).where(HouseholdInvite.id == invite.id, HouseholdInvite.accepted_at.is_(None), HouseholdInvite.expires_at > now).values(accepted_at=now).returning(HouseholdInvite.household_id)
+    )
+    new_household_id = result.scalar_one_or_none()
+
+    if new_household_id is None:
+        raise HTTPException(status_code=400, detail="invite code has expired or has already been used")
+
+    user.household_id = new_household_id
+    
+    # keep the joining user's existing items private
+    await db.execute(update(FridgeItem).where(FridgeItem.user_id == user.id).values(is_shared=False))
+
+    await db.commit()
+    return {"detail": "joined household"}
+
+    
 
     

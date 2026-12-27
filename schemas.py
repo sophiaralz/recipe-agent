@@ -68,6 +68,9 @@ class ProductSearchRequest(BaseModel):
     location_id: str = Field(min_length=1)
 
 
+class HouseholdJoinRequest(BaseModel):
+    code: str = Field(min_length=1)
+
 
     
 
