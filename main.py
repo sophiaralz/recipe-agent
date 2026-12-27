@@ -239,16 +239,24 @@ async def update_fridge_item(
     db: AsyncSession = Depends(get_db)
 ):
     user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Login required")
 
     result = await db.execute(
-        select(FridgeItem).where(FridgeItem.id == item_id, FridgeItem.user_id == user_id)
+        visible_fridge_query(user).where(FridgeItem.id == item_id)
     )
-    item = result.scalar_one_or_none()
+    visible_item = result.one_or_none()
+    item, creator = visible_item
 
     if item is None:
         raise HTTPException(status_code=404, detail="Fridge item not found")
 
     updates = request.model_dump(exclude_unset=True)
+
+    if "is_shared" in updates and item.user_id != user.id:
+        raise HTTPException(status_code=403, detail="only the creator can change the sharing setting")
+    
 
     if "name" in updates:
         name = updates["name"]
@@ -271,9 +279,6 @@ async def update_fridge_item(
 
     await db.commit()
     await db.refresh(item)
-    user = await db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=401, detail="Login required")
 
     return {
         "id": item.id,
@@ -288,8 +293,15 @@ async def update_fridge_item(
 @app.delete("/api/fridge/{item_id}")
 async def delete_fridge_item(item_id: int, http_request: Request, db: AsyncSession = Depends(get_db)):
     user_id = get_current_user_id(http_request)
-    result = await db.execute(select(FridgeItem).where(FridgeItem.id == item_id, FridgeItem.user_id == user_id))
-    item = result.scalar_one_or_none()
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Login required")
+    
+    result = await db.execute(
+        visible_fridge_query(user).where(FridgeItem.id == item_id)
+    )
+    visible_item = result.one_or_none()
+    item, creator = visible_item
 
     if item is None:
         raise HTTPException(status_code=404, detail="Fridge item not found")

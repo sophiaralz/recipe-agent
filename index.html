@@ -146,21 +146,27 @@
         sharedCheckbox.type = "checkbox";
         sharedCheckbox.checked = item.is_shared;
         sharedCheckbox.setAttribute("aria-label", `Share ${item.name} with household`);
+        sharedCheckbox.style.width = "auto";
+        sharedCheckbox.style.display = "inline";
 
         const updateButton = document.createElement("button");
         updateButton.type = "button";
         updateButton.textContent = "Update";
         updateButton.addEventListener("click", async () => {
           try {
+            const updates = {
+              name: nameInput.value.trim(),
+              quantity: Number(quantityInput.value)
+            };
+            if (item.is_owner) {
+              updates.is_shared = sharedCheckbox.checked;
+            }
+
             const response = await fetch(`${API_URL}/api/fridge/${item.id}`, {
               method: "PATCH",
               credentials: "include",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                name: nameInput.value.trim(),
-                quantity: Number(quantityInput.value),
-                is_shared: sharedCheckbox.checked
-              })
+              body: JSON.stringify(updates)
             });
 
             if (!response.ok) {
@@ -197,7 +203,13 @@
           }
         });
 
-        row.append(nameInput, quantityInput, sharedCheckbox, updateButton, deleteButton);
+        row.append(nameInput, quantityInput);
+        if (item.is_owner) {
+          const shareLabel = document.createElement("label");
+          shareLabel.append(sharedCheckbox, " Share with household");
+          row.appendChild(shareLabel);
+        }
+        row.append(updateButton, deleteButton);
         fridgeItemsContainer.appendChild(row);
       });
     }
