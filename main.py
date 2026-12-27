@@ -15,6 +15,12 @@ load_dotenv()
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
 
+# middleware - code that runs around requests and responses automatically, before and after route functions
+
+# CORSMiddleware - controls which browser-based frontends are allowed to make requests to the backend. In the setup, it allows the frontend at http://127.0.0.1:3000 and 
+# permits it to send cookies
+
+# lets frontend at http://127.0.0.1:3000 to make requests to the backend, even though they use different ports
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:3000"],
@@ -23,6 +29,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+#SessionMiddleware enable http_request.session and connects it to the recipe_session cookie. 
+# It lets the app remember a user between requests. It's about remembering login state. 
+
+# enables http_request.session in user's routes and connects it to a browser cookie
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ["SESSION_SECRET"],
@@ -53,8 +63,13 @@ async def register(
     )
     return {"id": user.id, "email": user.email}
 
+
+# FastAPI calls get_db() for that request, which opens a session connected to recipe.db and gives it to the route as db.
+# When the request finishes, the session closes. Data saved with await db.commit() remains in recipe.db
+# db is a database session, not the database itself. 
+# db is used to read or save data. 
 @app.post("/api/auth/login")
-async def login(http_request: Request, request: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(http_request: Request, request: LoginRequest, db: AsyncSession = Depends(get_db)): #AsyncSession tells FastAPI: "Before running this endpoint, call get_db() and give the database it provides to this parameter. Call that value db"
     existing_user = await find_user(db, request.email)
 
     if existing_user is None:
@@ -62,6 +77,10 @@ async def login(http_request: Request, request: LoginRequest, db: AsyncSession =
 
     if not verify_password(request.password, existing_user.password_hash):
         raise HTTPException(status_code = 401, detail = "Invalid email or password")
+
+    # when user logs in successfully, the ID and email is put into http_request.session
+    # SessionMiddleware takes that session information and sends the browser a cookie named recipe_session
+    # When the browser makes another request, it sends that cookie back. The middleware reads it and makes the info available at http_request.session
 
     http_request.session["user_id"] = existing_user.id
     http_request.session["email"] = existing_user.email
@@ -119,6 +138,7 @@ async def get_history(http_request: Request, db: AsyncSession=Depends(get_db)):
 
     return result.scalars().all()
 
+# helper function
 def get_current_user_id(http_request: Request) -> int:
     user_id = http_request.session.get("user_id")
 

@@ -23,6 +23,11 @@ class Base(DeclarativeBase):
     pass
 
 
+# 1. AsyncSessionLocal() creates a fresh database session for this request
+# 2. async with ... as session gives it the local name session and ensures it gets closed afterward
+# 3. yield session temporarily hands that session to FastAPI. FastAPI gives it to the route as db, lets the route do its database work, 
+# then resumes get_db() so the session can close 
+# In summary, it basically makes a temporary database helper, lends it to the route, then cleans it up when the route is done
 async def get_db():
     async with AsyncSessionLocal() as session:
         yield session
