@@ -93,5 +93,32 @@ class Household(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
 
+class HouseholdInvite(Base):
+    __tablename__ = "household_invites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    household_id: Mapped[int] = mapped_column(
+        ForeignKey("households.id"),
+        nullable=False
+    )
+    created_by_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    # stores the hash of the invite code
+    token_hash: Mapped[str] = mapped_column(
+        String(64),
+        unique=True,
+        nullable=False
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(nullable=False)
+
+    # tells whether invite code has been used or not
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+
+
+
 
     
