@@ -1,6 +1,6 @@
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
@@ -45,6 +45,35 @@ app.add_middleware(
     same_site="lax",
     https_only=False
 )
+
+# helper functions
+def get_current_user_id(http_request: Request) -> int:
+    user_id = http_request.session.get("user_id")
+
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Login required")
+
+    return user_id
+
+def visible_fridge_query(user: User):
+    return (
+        select(FridgeItem, User)
+        .join(User, User.id == FridgeItem.user_id)
+        .where(
+            or_(
+                FridgeItem.user_id == user.id,
+                and_(
+                    User.household_id == user.household_id,
+                    FridgeItem.is_shared.is_(True)
+                )
+            )
+        )
+        .order_by(FridgeItem.id)
+    )
+
+
+
+
 
 @app.get("/")
 def health_check():
@@ -99,11 +128,13 @@ async def login(http_request: Request, request: LoginRequest, db: AsyncSession =
 @app.post("/api/recipes")
 async def generate_recipes(http_request: Request, request: UserRequest, db: AsyncSession = Depends(get_db)):
     user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="user has no household")
 
     try:
-        result = await db.execute(select(FridgeItem).where(FridgeItem.user_id == user_id))
-
-        fridge_items = [item.name for item in result.scalars().all()]
+        result = await db.execute(visible_fridge_query(user))
+        fridge_items = [item.name for item, creator in result.all()]
 
         initial_state = {
             "fridge_items": fridge_items,
@@ -142,14 +173,6 @@ async def get_history(http_request: Request, db: AsyncSession=Depends(get_db)):
 
     return result.scalars().all()
 
-# helper function
-def get_current_user_id(http_request: Request) -> int:
-    user_id = http_request.session.get("user_id")
-
-    if user_id is None:
-        raise HTTPException(status_code=401, detail="Login required")
-
-    return user_id
 
 
 @app.get("/api/auth/me")
@@ -164,10 +187,24 @@ async def current_user(http_request: Request):
 @app.get("/api/fridge", response_model=list[FridgeItemResponse])
 async def get_fridge(http_request: Request, db: AsyncSession = Depends(get_db)):
     user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
 
-    result = await db.execute(select(FridgeItem).where(FridgeItem.user_id == user_id).order_by(FridgeItem.id))
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="user has no household")
 
-    return result.scalars().all()
+    result = await db.execute(visible_fridge_query(user))
+
+    return [
+        {
+            "id": item.id,
+            "name": item.name,
+            "quantity": item.quantity,
+            "is_shared": item.is_shared,
+            "added_by": creator.display_name or creator.email,
+            "is_owner": item.user_id == user.id
+        }
+        for item, creator in result.all()
+    ]
     
 @app.post("/api/fridge", response_model=FridgeItemResponse, status_code=201)
 async def add_fridge_item(
@@ -176,12 +213,23 @@ async def add_fridge_item(
     db: AsyncSession = Depends(get_db)
 ):
     user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(status_code=401, detail="Login required")
 
     item = FridgeItem(user_id=user_id, name=request.name.strip(), quantity=request.quantity, is_shared=request.is_shared)
     db.add(item)
     await db.commit()
     await db.refresh(item)
-    return item
+    return {
+        "id": item.id,
+        "name": item.name,
+        "quantity": item.quantity,
+        "is_shared": item.is_shared,
+        "added_by": user.display_name or user.email,
+        "is_owner": True,
+    }
 
 @app.patch("/api/fridge/{item_id}", response_model=FridgeItemResponse)
 async def update_fridge_item(
@@ -223,7 +271,18 @@ async def update_fridge_item(
 
     await db.commit()
     await db.refresh(item)
-    return item
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Login required")
+
+    return {
+        "id": item.id,
+        "name": item.name,
+        "quantity": item.quantity,
+        "is_shared": item.is_shared,
+        "added_by": user.display_name or user.email,
+        "is_owner": True,
+    }
 
 
 @app.delete("/api/fridge/{item_id}")
@@ -343,7 +402,7 @@ async def join_household(request: HouseholdJoinRequest, http_request: Request, d
         raise HTTPException(status_code=400, detail="invite code has expired or has already been used")
 
     user.household_id = new_household_id
-    
+
     # keep the joining user's existing items private
     await db.execute(update(FridgeItem).where(FridgeItem.user_id == user.id).values(is_shared=False))
 

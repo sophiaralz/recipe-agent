@@ -57,6 +57,9 @@ class FridgeItemResponse(BaseModel):
     name: str
     quantity: int
     is_shared: bool
+    added_by: str
+    is_owner: bool
+
 
 class LocationRequest(BaseModel):
     city: str = Field(min_length=1)
