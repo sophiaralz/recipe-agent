@@ -5,12 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
-from models import FridgeItem, User, RecipeHistory
+from models import FridgeItem, HouseholdInvite, User, RecipeHistory
 from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest, ProductSearchRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
 from tools import get_kroger_token, geocode_location, find_kroger_locations, find_kroger_products
+from datetime import datetime, timedelta
+import hashlib
+import secrets
+
 load_dotenv()
 
 app = FastAPI(title="Recipe Generator", lifespan=lifespan)
@@ -277,3 +281,35 @@ async def find_products(request: ProductSearchRequest):
     except Exception as exc:
         raise HTTPException(status_code=502, detail="could not search Kroger products") from exc
 
+
+# gets the logged-in user's id from their login session
+# generates a random code
+# saves the hash of the code in household_invites, along with the household and a seven-day expiry
+# returns the original code once, so the user can copy and send it. the code itself is not stored in the database
+
+@app.post("/api/households/invites")
+async def create_household_invite(http_request: Request, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="User has no household")
+
+    code = secrets.token_urlsafe(24)
+    token_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+    invite = HouseholdInvite(
+        household_id=user.household_id,
+        created_by_user_id=user.id,
+        token_hash=token_hash,
+        expires_at=datetime.utcnow() + timedelta(days=7)
+    )
+
+    db.add(invite)
+    await db.commit()
+    return {
+        "code": code,
+        "expires_at": invite.expires_at
+    }
+
+    
