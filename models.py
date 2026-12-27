@@ -37,6 +37,8 @@ class User(Base):
         cascade="all, delete-orphan"
     )
 
+    household_id: Mapped[int] = mapped_column(ForeignKey("households.id"))
+
 
 class FridgeItem(Base):
     __tablename__ = "fridge_items"
@@ -84,5 +86,12 @@ class RecipeHistory(Base):
     created_at: Mapped[datetime] = mapped_column(
         default=datetime.utcnow
     )
+
+class Household(Base):
+    __tablename__ = "households"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+
 
     
