@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
-from models import FridgeItem, HouseholdInvite, User, RecipeHistory, Household
+from models import FridgeItem, HouseholdInvite, User, RecipeHistory, Household, Expense, ExpenseShare
 from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest, ProductSearchRequest, HouseholdJoinRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
@@ -218,8 +218,46 @@ async def add_fridge_item(
     if user is None:
         raise HTTPException(status_code=401, detail="Login required")
 
+    if user.household_id is None:
+        raise HTTPException(status_code=400, detail="User has no household")
+
+    if request.cost_cents is not None:
+        result = await db.execute(select(User.id).where(User.household_id == user.household_id, User.id.in_(request.participant_ids)))
+
+    valid_ids = set(result.scalars().all())
+
+    if valid_ids != set(request.participant_ids):
+        raise HTTPException(status_code=400, detail="every participant must belong to your household")
+
+    
+
     item = FridgeItem(user_id=user_id, name=request.name.strip(), quantity=request.quantity, is_shared=request.is_shared)
     db.add(item)
+    await db.flush()
+
+    if request.cost_cents is not None:
+        expense = Expense(
+            household_id=user.household_id,
+            paid_by_user_id=user.id,
+            fridge_item_id=item.id,
+            item_name=item.name,
+            total_cents=request.cost_cents
+        )
+        db.add(expense)
+        await db.flush()
+
+        participant_ids = request.participant_ids
+
+        base_share, extra_cents = divmod(request.cost_cents, len(participant_ids))
+
+        extra_cent_ids = set(secrets.SystemRandom().sample(participant_ids, extra_cents))
+
+        for participant_id in participant_ids:
+            amount = base_share + (1 if participant_id in extra_cent_ids else 0)
+
+            db.add(ExpenseShare(expense_id=expense.id, user_id=participant_id, amount_cents=amount))
+
+        
     await db.commit()
     await db.refresh(item)
     return {

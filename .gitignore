@@ -13,3 +13,10 @@ __pycache__/
 
 .vscode/
 .idea/
+
+# local databases and backups
+*.db
+*.db-*
+*.db.*
+*.sqlite
+*.sqlite3

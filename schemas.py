@@ -1,5 +1,5 @@
 from typing import List, TypedDict
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 class Item(BaseModel):
     name: str = Field(description="Name of the item")
@@ -40,11 +40,31 @@ class RegisterRequest(BaseModel):
         description="User password",
     )
 
-
+# model_validator is the final check for the whole form. Pydantic runs the check when the request arrives.
+# if the combination isn't allowed, it returns an error instead of letting the request continue
 class FridgeItemCreate(BaseModel):
     name: str = Field(min_length=1)
     quantity: int = Field(default=1, ge=1)
     is_shared: bool = False
+
+    cost_cents: int | None = Field(default=None, gt=0, strict=True)
+    participant_ids: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_cost_split(self):
+        if self.cost_cents is not None and not self.is_shared:
+            raise ValueError("cost can only be added to a shared item")
+
+        if self.cost_cents is not None and not self.participant_ids:
+            raise ValueError("choose at least one participant")
+
+        if self.cost_cents is None and self.participant_ids:
+            raise ValueError("enter a cost when choosing participants")
+
+        if len(set(self.participant_ids)) != len(self.participant_ids):
+            raise ValueError("a participant can only be selected once")
+
+        return self
 
 
 class FridgeItemUpdate(BaseModel):
