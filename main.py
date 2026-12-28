@@ -421,6 +421,26 @@ async def join_household(request: HouseholdJoinRequest, http_request: Request, d
     await db.commit()
     return {"detail": "joined household"}
 
+
+@app.get("/api/households/members")
+async def get_household_members(http_request: Request, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="user has no household")
+
+    result = await db.execute(select(User).where(User.household_id == user.household_id).order_by(User.id))
+    members = result.scalars().all()
+
+    return [
+        {
+            "id": member.id,
+            "name": member.display_name or member.email
+        }
+        for member in members
+    ]
+
     
 
     
