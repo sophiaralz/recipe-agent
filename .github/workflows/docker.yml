@@ -16,4 +16,4 @@ jobs:
         run: docker build -t recipe-agent .
 
       - name: Run tests
-        run: docker run --rm recipe-agent .venv/bin/py
+        run: docker run --rm recipe-agent .venv/bin/python -m unittest -v test_cost_split
