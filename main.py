@@ -492,6 +492,54 @@ async def get_household_members(http_request: Request, db: AsyncSession = Depend
         for member in members
     ]
 
+@app.get("/api/expenses")
+async def get_expenses(http_request: Request, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="user has no household")
+
+    expense_result = await db.execute(
+        select(Expense, User)
+        .join(User, Expense.paid_by_user_id == User.id)
+        .where(
+            Expense.household_id == user.household_id,
+            Expense.cancelled_at.is_(None)
+        )
+        .order_by(Expense.id.desc())
+    )
+
+    expenses = {}
+    for expense, payer in expense_result.all():
+        expenses[expense.id] = {
+            "id": expense.id,
+            "item_name": expense.item_name,
+            "total_cents": expense.total_cents,
+            "paid_by": payer.display_name or payer.email,
+            "paid_by_user_id": payer.id,
+            "shares": []
+        }
+
+    share_result = await db.execute(
+        select(ExpenseShare, User)
+        .join(User, ExpenseShare.user_id == User.id)
+        .join(Expense, ExpenseShare.expense_id == Expense.id)
+        .where(
+            Expense.household_id == user.household_id,
+            Expense.cancelled_at.is_(None)
+        )
+    )
+
+    for share, participant in share_result.all():
+        expenses[share.expense_id]["shares"].append({
+            "name": participant.display_name or participant.email,
+            "user_id": participant.id,
+            "amount_cents": share.amount_cents
+        })
+
+    return list(expenses.values())
+
     
 
     

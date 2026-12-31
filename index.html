@@ -39,6 +39,20 @@
     .missing {
       color: #b42318;
     }
+
+    #balances-section details {
+      border-top: 1px solid #ccc;
+      padding: 12px 0;
+    }
+
+    #balances-section summary {
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    #balances-section ul {
+      padding-left: 24px;
+    }
   </style>
 </head>
 <body>
@@ -98,6 +112,18 @@
         </form>
         <div id="fridge-items"></div>
       </section>
+    <section id="balances-section">
+      <h2>Balances</h2>
+      <p>Recorded shares; repayments are not tracked.</p>
+      <details>
+        <summary id="you-owe-total">You owe: unavailable</summary>
+        <div id="you-owe-breakdown"></div>
+      </details>
+      <details>
+        <summary id="owed-to-you-total">Owed to you: unavailable</summary>
+        <div id="owed-to-you-breakdown"></div>
+      </details>
+    </section>
     <form id="recipe-form">
       <label for="prompt"> What do you feel like cooking? </label>
 
@@ -129,6 +155,11 @@
     const splitFields = document.querySelector("#split-fields");
     const costInput = document.querySelector("#item-cost");
     const participantsContainer = document.querySelector("#participants");
+    const youOweTotal = document.querySelector("#you-owe-total");
+    const youOweBreakdown = document.querySelector("#you-owe-breakdown");
+    const owedToYouTotal = document.querySelector("#owed-to-you-total");
+    const owedToYouBreakdown = document.querySelector("#owed-to-you-breakdown");
+    let currentUserId = null;
 
     sharedInput.addEventListener("change", () => {
       splitFields.hidden = !sharedInput.checked;
@@ -159,6 +190,81 @@
         label.append(checkbox, ` ${member.name}`);
         participantsContainer.appendChild(label);
       });
+    }
+
+    function renderBalances(groups, summary, container, label) {
+      const total = Array.from(groups.values()).reduce((sum, group) => sum + group.total, 0);
+      summary.textContent = `${label}: $${(total / 100).toFixed(2)}`;
+      container.replaceChildren();
+
+      if (groups.size === 0) {
+        container.textContent = "No recorded shares.";
+        return;
+      }
+
+      const people = document.createElement("ul");
+      groups.forEach((group) => {
+        const person = document.createElement("li");
+        const heading = document.createElement("strong");
+        const items = document.createElement("ul");
+        heading.textContent = `${group.name}: $${(group.total / 100).toFixed(2)}`;
+        group.items.forEach((item) => {
+          const entry = document.createElement("li");
+          entry.textContent = `${item.name}: $${(item.amount / 100).toFixed(2)}`;
+          items.appendChild(entry);
+        });
+        person.append(heading, items);
+        people.appendChild(person);
+      });
+      container.appendChild(people);
+    }
+
+    async function loadBalances() {
+      youOweTotal.textContent = "You owe: unavailable";
+      owedToYouTotal.textContent = "Owed to you: unavailable";
+      youOweBreakdown.replaceChildren();
+      owedToYouBreakdown.replaceChildren();
+      const response = await fetch(`${API_URL}/api/expenses`, {
+        credentials: "include"
+      });
+      if (!response.ok) {
+        throw new Error("Could not load balances");
+      }
+
+      const expenses = await response.json();
+      const youOwe = new Map();
+      const owedToYou = new Map();
+
+      expenses.forEach((expense) => {
+        expense.shares.forEach((share) => {
+          if (share.user_id === expense.paid_by_user_id || share.amount_cents === 0) return;
+
+          let groups;
+          let personId;
+          let personName;
+          if (share.user_id === currentUserId) {
+            groups = youOwe;
+            personId = expense.paid_by_user_id;
+            personName = expense.paid_by;
+          } else if (expense.paid_by_user_id === currentUserId) {
+            groups = owedToYou;
+            personId = share.user_id;
+            personName = share.name;
+          } else {
+            return;
+          }
+
+          if (!groups.has(personId)) {
+            groups.set(personId, { name: personName, total: 0, items: [] });
+          }
+          const group = groups.get(personId);
+          group.total += share.amount_cents;
+          group.items.push({ name: expense.item_name, amount: share.amount_cents });
+        });
+      });
+
+      renderBalances(youOwe, youOweTotal, youOweBreakdown, "You owe");
+      renderBalances(owedToYou, owedToYouTotal, owedToYouBreakdown, "Owed to you");
     }
 
 
@@ -305,6 +411,7 @@
         document.querySelector("#item-quantity").value = "1";
         status.textContent = "Fridge item added.";
         await loadFridge();
+        await loadBalances();
       } catch (error) {
         status.textContent = error.message;
       }
@@ -368,11 +475,13 @@
         }
 
         const data = await response.json();
+        currentUserId = data.id;
         status.textContent = `Logged in as ${data.email}`;
         authSection.hidden = true;
         recipeSection.hidden = false;
         await loadFridge();
         await loadHouseholdMembers();
+        await loadBalances();
       } catch (error) {
         status.textContent = error.message;
       }
@@ -393,6 +502,9 @@
         recipeSection.hidden = true;
         authSection.hidden = false;
         fridgeItemsContainer.replaceChildren();
+        currentUserId = null;
+        renderBalances(new Map(), youOweTotal, youOweBreakdown, "You owe");
+        renderBalances(new Map(), owedToYouTotal, owedToYouBreakdown, "Owed to you");
         results.replaceChildren();
         document.querySelector("#password").value = "";
         status.textContent = "Logged out.";
