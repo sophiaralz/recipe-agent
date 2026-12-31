@@ -164,6 +164,21 @@ class ExpenseShare(Base):
 
     amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
 
+class Repayment(Base):
+    __tablename__ = "repayments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    expense_share_id: Mapped[int] = mapped_column(
+        ForeignKey("expense_shares.id"),
+        unique=True,
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        default=datetime.utcnow,
+        nullable=False
+    )
 
 
 
