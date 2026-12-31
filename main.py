@@ -523,20 +523,24 @@ async def get_expenses(http_request: Request, db: AsyncSession = Depends(get_db)
         }
 
     share_result = await db.execute(
-        select(ExpenseShare, User)
+        select(ExpenseShare, User, Repayment)
         .join(User, ExpenseShare.user_id == User.id)
         .join(Expense, ExpenseShare.expense_id == Expense.id)
+        .outerjoin(Repayment, Repayment.expense_share_id == ExpenseShare.id)
         .where(
             Expense.household_id == user.household_id,
             Expense.cancelled_at.is_(None)
         )
     )
 
-    for share, participant in share_result.all():
+    for share, participant, repayment in share_result.all():
         expenses[share.expense_id]["shares"].append({
+            "id": share.id,
             "name": participant.display_name or participant.email,
             "user_id": participant.id,
-            "amount_cents": share.amount_cents
+            "amount_cents": share.amount_cents,
+            "repayment_id": repayment.id if repayment else None,
+            "confirmed_at": repayment.confirmed_at if repayment else None
         })
 
     return list(expenses.values())
@@ -602,6 +606,51 @@ async def request_repayment_confirmation(
         "detail": "Awaiting confirmation"
     }
 
+@app.post("/api/repayments/{repayment_id}/confirm")
+async def confirm_repayment(repayment_id: int, http_request: Request, db: AsyncSession = Depends(get_db)):
+    user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="user has no household")
+
+    result = await db.execute(
+        select(Repayment, Expense)
+        .join(ExpenseShare, Repayment.expense_share_id == ExpenseShare.id)
+        .join(Expense, ExpenseShare.expense_id == Expense.id)
+        .where(
+            Repayment.id == repayment_id,
+            Expense.household_id == user.household_id,
+            Expense.cancelled_at.is_(None)
+        )
+    )
+    row = result.one_or_none()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="repayment request not found")
+
+    repayment, expense = row
+
+    if expense.paid_by_user_id != user.id:
+        raise HTTPException(status_code=403, detail="only the original payer can confirm repayment")
+
+    result = await db.execute(
+        update(Repayment)
+        .where(
+            Repayment.id == repayment.id,
+            Repayment.confirmed_at.is_(None)
+        )
+        .values(confirmed_at=datetime.utcnow())
+        .returning(Repayment.id)
+
+    )
+
+    if result.scalar_one_or_none() is None:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="repayment already confirmed")
+
+    await db.commit()
+    return {"detail": "repayment confirmed"}
 
     
 

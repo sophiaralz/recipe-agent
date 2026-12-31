@@ -53,6 +53,27 @@
     #balances-section ul {
       padding-left: 24px;
     }
+
+    #balances-section .balance-item {
+      margin: 10px 0;
+    }
+
+    #balances-section .balance-action {
+      display: inline-flex;
+      align-items: center;
+      width: auto;
+      margin: 4px 0 4px 12px;
+    }
+
+    #balances-section button.balance-action {
+      padding: 6px 10px;
+    }
+
+    #balances-section input[type="checkbox"] {
+      display: inline-block;
+      width: auto;
+      margin: 0 6px 0 0;
+    }
   </style>
 </head>
 <body>
@@ -114,7 +135,8 @@
       </section>
     <section id="balances-section">
       <h2>Balances</h2>
-      <p>Recorded shares; repayments are not tracked.</p>
+      <p>Pending confirmations remain in totals.</p>
+      <button id="refresh-balances" class="balance-action" type="button">Refresh balances</button>
       <details>
         <summary id="you-owe-total">You owe: unavailable</summary>
         <div id="you-owe-breakdown"></div>
@@ -192,7 +214,33 @@
       });
     }
 
-    function renderBalances(groups, summary, container, label) {
+    async function submitRepayment(url, control) {
+      control.disabled = true;
+      try {
+        const response = await fetch(`${API_URL}${url}`, {
+          method: "POST",
+          credentials: "include"
+        });
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(typeof error.detail === "string" ? error.detail : "Could not update repayment");
+        }
+      } catch (error) {
+        control.disabled = false;
+        if (control.type === "checkbox") control.checked = false;
+        status.textContent = error.message;
+        return;
+      }
+
+      try {
+        await loadBalances();
+        status.textContent = "Repayment updated.";
+      } catch (error) {
+        status.textContent = "Repayment saved, but balances could not be refreshed.";
+      }
+    }
+
+    function renderBalances(groups, summary, container, label, direction) {
       const total = Array.from(groups.values()).reduce((sum, group) => sum + group.total, 0);
       summary.textContent = `${label}: $${(total / 100).toFixed(2)}`;
       container.replaceChildren();
@@ -210,7 +258,35 @@
         heading.textContent = `${group.name}: $${(group.total / 100).toFixed(2)}`;
         group.items.forEach((item) => {
           const entry = document.createElement("li");
-          entry.textContent = `${item.name}: $${(item.amount / 100).toFixed(2)}`;
+          entry.className = "balance-item";
+          const description = document.createElement("span");
+          description.textContent = `${item.name}: $${(item.amount / 100).toFixed(2)}`;
+          entry.appendChild(description);
+
+          if (direction === "youOwe") {
+            const action = document.createElement("label");
+            action.className = "balance-action";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = item.repaymentId !== null;
+            checkbox.disabled = item.repaymentId !== null;
+            checkbox.setAttribute("aria-label", `I paid for ${item.name} to ${group.name}`);
+            checkbox.addEventListener("change", () => {
+              if (checkbox.checked) submitRepayment(`/api/shares/${item.shareId}/repayment`, checkbox);
+            });
+            action.append(checkbox, item.repaymentId !== null ? "Awaiting confirmation" : "I paid");
+            entry.appendChild(action);
+          } else if (direction === "owedToYou" && item.repaymentId !== null) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "balance-action";
+            button.textContent = "Confirm receipt";
+            button.setAttribute("aria-label", `Confirm ${group.name}'s payment for ${item.name}`);
+            button.addEventListener("click", () => {
+              submitRepayment(`/api/repayments/${item.repaymentId}/confirm`, button);
+            });
+            entry.appendChild(button);
+          }
           items.appendChild(entry);
         });
         person.append(heading, items);
@@ -237,7 +313,10 @@
 
       expenses.forEach((expense) => {
         expense.shares.forEach((share) => {
-          if (share.user_id === expense.paid_by_user_id || share.amount_cents === 0) return;
+          if (!Number.isInteger(share.id) || !Object.hasOwn(share, "repayment_id") || !Object.hasOwn(share, "confirmed_at")) {
+            throw new Error("Balance data is outdated. Restart the backend.");
+          }
+          if (share.user_id === expense.paid_by_user_id || share.amount_cents === 0 || share.confirmed_at !== null) return;
 
           let groups;
           let personId;
@@ -259,13 +338,27 @@
           }
           const group = groups.get(personId);
           group.total += share.amount_cents;
-          group.items.push({ name: expense.item_name, amount: share.amount_cents });
+          group.items.push({
+            name: expense.item_name,
+            amount: share.amount_cents,
+            shareId: share.id,
+            repaymentId: share.repayment_id
+          });
         });
       });
 
-      renderBalances(youOwe, youOweTotal, youOweBreakdown, "You owe");
-      renderBalances(owedToYou, owedToYouTotal, owedToYouBreakdown, "Owed to you");
+      renderBalances(youOwe, youOweTotal, youOweBreakdown, "You owe", "youOwe");
+      renderBalances(owedToYou, owedToYouTotal, owedToYouBreakdown, "Owed to you", "owedToYou");
     }
+
+    document.querySelector("#refresh-balances").addEventListener("click", async () => {
+      try {
+        await loadBalances();
+        status.textContent = "Balances refreshed.";
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
 
 
     async function loadFridge() {
