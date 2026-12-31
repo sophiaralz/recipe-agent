@@ -180,6 +180,11 @@ class Repayment(Base):
         nullable=False
     )
 
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(
+        nullable=True,
+        default=None
+    )
+
 
 
     

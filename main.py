@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from agent import recipe_graph
 from auth import create_user, find_user, hash_password, verify_password
 from database import get_db, lifespan
-from models import FridgeItem, HouseholdInvite, User, RecipeHistory, Household, Expense, ExpenseShare
+from models import FridgeItem, HouseholdInvite, User, RecipeHistory, Household, Expense, ExpenseShare, Repayment
 from schemas import FridgeItemCreate, FridgeItemResponse, FridgeItemUpdate, LoginRequest, RegisterRequest, UserRequest, LocationRequest, ProductSearchRequest, HouseholdJoinRequest
 import os
 from starlette.middleware.sessions import SessionMiddleware
@@ -540,6 +540,68 @@ async def get_expenses(http_request: Request, db: AsyncSession = Depends(get_db)
         })
 
     return list(expenses.values())
+
+
+@app.post("/api/shares/{share_id}/repayment", status_code=201)
+async def request_repayment_confirmation(
+    share_id: int,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db)
+):
+    user_id = get_current_user_id(http_request)
+    user = await db.get(User, user_id)
+
+    if user is None or user.household_id is None:
+        raise HTTPException(status_code=401, detail="User has no household")
+
+    result = await db.execute(
+        select(ExpenseShare, Expense)
+        .join(Expense, ExpenseShare.expense_id == Expense.id)
+        .where(
+            ExpenseShare.id == share_id,
+            Expense.household_id == user.household_id,
+            Expense.cancelled_at.is_(None)
+        )
+    )
+    row = result.one_or_none()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Share not found")
+
+    share, expense = row
+
+    if share.user_id != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only request confirmation for your own share"
+        )
+
+    if share.user_id == expense.paid_by_user_id or share.amount_cents == 0:
+        raise HTTPException(status_code=400, detail="This share cannot be repaid")
+
+    repayment = Repayment(expense_share_id=share.id)
+    db.add(repayment)
+
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        existing = await db.execute(
+            select(Repayment.id).where(Repayment.expense_share_id == share.id)
+        )
+        if existing.scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A repayment request already exists"
+            ) from exc
+        raise
+
+    await db.refresh(repayment)
+    return {
+        "id": repayment.id,
+        "detail": "Awaiting confirmation"
+    }
+
 
     
 
