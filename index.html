@@ -84,6 +84,16 @@
             Share with household
           </label>
 
+          <div id="split-fields" hidden>
+            <label for="item-cost">Total cost in dollars</label>
+            <input id="item-cost" type="number" min="0.01" step="0.01">
+
+            <fieldset>
+              <legend>Split between</legend>
+              <div id="participants"></div>
+            </fieldset>
+          </div>
+
           <button type="submit">Add item</button>
         </form>
         <div id="fridge-items"></div>
@@ -115,6 +125,42 @@
     const status = document.querySelector("#status");
     const results = document.querySelector("#results");
     const fridgeItemsContainer = document.querySelector("#fridge-items");
+    const sharedInput = document.querySelector("#item-shared");
+    const splitFields = document.querySelector("#split-fields");
+    const costInput = document.querySelector("#item-cost");
+    const participantsContainer = document.querySelector("#participants");
+
+    sharedInput.addEventListener("change", () => {
+      splitFields.hidden = !sharedInput.checked;
+    });
+
+    async function loadHouseholdMembers() {
+      const response = await fetch(`${API_URL}/api/households/members`, {
+        credentials: "include"
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not load household members");
+      }
+
+      const members = await response.json();
+      participantsContainer.replaceChildren();
+
+      members.forEach((member) => {
+        const label = document.createElement("label");
+        const checkbox = document.createElement("input");
+
+        checkbox.type = "checkbox";
+        checkbox.value = member.id;
+        checkbox.name = "participant";
+        checkbox.style.width = "auto";
+        checkbox.style.display = "inline";
+
+        label.append(checkbox, ` ${member.name}`);
+        participantsContainer.appendChild(label);
+      });
+    }
+
 
     async function loadFridge() {
       const response = await fetch(`${API_URL}/api/fridge`, {
@@ -148,6 +194,7 @@
         sharedCheckbox.setAttribute("aria-label", `Share ${item.name} with household`);
         sharedCheckbox.style.width = "auto";
         sharedCheckbox.style.display = "inline";
+
 
         const updateButton = document.createElement("button");
         updateButton.type = "button";
@@ -218,6 +265,23 @@
       event.preventDefault();
 
       try {
+        const isShared = sharedInput.checked;
+        const hasCost = isShared && costInput.value !== "";
+        const participantIds = isShared
+          ? Array.from(
+            participantsContainer.querySelectorAll('input[name="participant"]:checked'),
+            (checkbox) => Number(checkbox.value)
+          )
+          : [];
+
+        if (hasCost && participantIds.length === 0) {
+          throw new Error("choose at least one participant");
+        }
+
+        if (!hasCost && participantIds.length > 0) {
+          throw new Error("enter a cost when choosing participants")
+        }
+
         const response = await fetch(`${API_URL}/api/fridge`, {
           method: "POST",
           credentials: "include",
@@ -225,7 +289,9 @@
           body: JSON.stringify({
             name: document.querySelector("#item-name").value.trim(),
             quantity: Number(document.querySelector("#item-quantity").value),
-            is_shared: document.querySelector("#item-shared").checked
+            is_shared: isShared,
+            cost_cents: hasCost ? Math.round(Number(costInput.value) * 100) : null,
+            participant_ids: participantIds
           })
         });
 
@@ -235,6 +301,7 @@
         }
 
         fridgeForm.reset();
+        splitFields.hidden = true;
         document.querySelector("#item-quantity").value = "1";
         status.textContent = "Fridge item added.";
         await loadFridge();
@@ -305,6 +372,7 @@
         authSection.hidden = true;
         recipeSection.hidden = false;
         await loadFridge();
+        await loadHouseholdMembers();
       } catch (error) {
         status.textContent = error.message;
       }

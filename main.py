@@ -144,6 +144,16 @@ async def generate_recipes(http_request: Request, request: UserRequest, db: Asyn
             "final_recipes": []
         }
 
+        # final_state is the complete state dictionary after all three graph steps finish. It is defined by AgentState in schemas.py:
+        # {
+        #   "fridge_items": [...],
+        #   "user_prompt": "...",
+        #   "search_query": "...",
+        #   "raw_search_results": "...",
+        #   "final_recipes": [...]
+        # }
+
+        # ainvoke returns the final merged state
         final_state = await recipe_graph.ainvoke(initial_state)
 
         history = RecipeHistory(
@@ -222,14 +232,17 @@ async def add_fridge_item(
         raise HTTPException(status_code=400, detail="User has no household")
 
     if request.cost_cents is not None:
-        result = await db.execute(select(User.id).where(User.household_id == user.household_id, User.id.in_(request.participant_ids)))
+        result = await db.execute(
+            select(User.id).where(
+                User.household_id == user.household_id,
+                User.id.in_(request.participant_ids)
+            )
+        )
 
-    valid_ids = set(result.scalars().all())
+        valid_ids = set(result.scalars().all())
+        if valid_ids != set(request.participant_ids):
+            raise HTTPException(status_code=400, detail="every participant must belong to your household")
 
-    if valid_ids != set(request.participant_ids):
-        raise HTTPException(status_code=400, detail="every participant must belong to your household")
-
-    
 
     item = FridgeItem(user_id=user_id, name=request.name.strip(), quantity=request.quantity, is_shared=request.is_shared)
     db.add(item)
