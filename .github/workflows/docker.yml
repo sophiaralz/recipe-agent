@@ -16,4 +16,4 @@ jobs:
         run: docker build -t recipe-agent .
 
       - name: Run tests
-        run: docker run --rm recipe-agent .venv/bin/python -m unittest -v test_cost_split
+        run: docker run --rm -e SESSION_SECRET=ci-test-only-session-secret recipe-agent .venv/bin/python -m unittest -v test_cost_split
